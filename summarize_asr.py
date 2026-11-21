@@ -817,6 +817,50 @@ def _subject_labels(points: pd.DataFrame) -> pd.Series:
     return usernames.where(has_username, subject_ids.astype(str)).astype(str)
 
 
+def _add_srt_linear_regression(
+    axis,
+    srts_df: pd.DataFrame,
+    x_column: str,
+    y_column: str,
+) -> None:
+    """Add an OLS linear fit and equation to an SRT comparison panel."""
+    points = srts_df[[x_column, y_column]].dropna()
+    points = points.loc[
+        np.isfinite(points[x_column].to_numpy(dtype=float))
+        & np.isfinite(points[y_column].to_numpy(dtype=float))
+    ]
+    if len(points) < 2:
+        return
+
+    x = points[x_column].to_numpy(dtype=float)
+    y = points[y_column].to_numpy(dtype=float)
+    if np.unique(x).size < 2:
+        return
+
+    slope, intercept = np.polyfit(x, y, 1)
+    fitted = slope * x + intercept
+    residual_sum = float(np.sum((y - fitted) ** 2))
+    total_sum = float(np.sum((y - np.mean(y)) ** 2))
+    r_squared = 1.0 - residual_sum / total_sum if total_sum > 0 else 1.0
+
+    line_x = np.array([np.min(x), np.max(x)])
+    line_y = slope * line_x + intercept
+    sign = "+" if intercept >= 0 else "-"
+    fit_label = (
+        f"Linear fit: y={slope:.2f}x{sign}{abs(intercept):.2f}, "
+        f"R²={r_squared:.3f}"
+    )
+    axis.plot(
+        line_x,
+        line_y,
+        color="#d62728",
+        linewidth=1.5,
+        linestyle="-",
+        label=fit_label,
+    )
+    axis.legend(fontsize=7)
+
+
 def create_srt_comparison_plot(
     srts_df: pd.DataFrame,
     output_path: str,
@@ -918,6 +962,7 @@ def create_srt_comparison_plot(
                     alpha=0.65,
                     label=str(project),
                 )
+        _add_srt_linear_regression(axis, srts_df, x_column, y_column)
         if limits is not None:
             axis.plot(limits, limits, "k--", linewidth=0.8)
             axis.set_xlim(limits)
@@ -926,8 +971,6 @@ def create_srt_comparison_plot(
         axis.set_xlabel(x_column.replace("_srt", "").replace("_", " ").title() + " SRT (dB)")
         axis.grid(True, linestyle="--", alpha=0.3)
     axes[0].set_ylabel("SRT (dB)")
-    if len(projects) > 1:
-        axes[-1].legend(title="Project", fontsize=8)
     figure.tight_layout()
     figure.savefig(output_path, dpi=150)
     plt.close(figure)

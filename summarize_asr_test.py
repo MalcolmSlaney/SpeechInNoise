@@ -454,6 +454,33 @@ class SummarizeAsrTest(absltest.TestCase):
                         self.assertBetween(annotation.xy[0], *axis.get_xlim())
                         self.assertBetween(annotation.xy[1], *axis.get_ylim())
 
+    def test_srt_comparison_plot_adds_linear_regression(self):
+        srts = pd.DataFrame(
+            {
+                "project": ["quick"] * 4,
+                "in_booth_srt": [1.0, 2.0, 3.0, 4.0],
+                "professional_srt": [2.0, 4.0, 6.0, 8.0],
+                "asr_srt": [1.5, 3.5, 5.5, 7.5],
+                "professional_srt_std": [float("nan")] * 4,
+            }
+        )
+        path = os.path.join(self.create_tempdir().full_path, "plot.png")
+        with mock.patch.object(sa.plt, "close") as close:
+            sa.create_srt_comparison_plot(srts, path)
+            figure = close.call_args.args[0]
+        self.addCleanup(sa.plt.close, figure)
+
+        for axis in figure.axes:
+            fit_lines = [
+                line
+                for line in axis.lines
+                if line.get_label().startswith("Linear fit:")
+            ]
+            self.assertLen(fit_lines, 1)
+            fit_label = fit_lines[0].get_label()
+            self.assertIn("y=", fit_label)
+            self.assertIn("R²=", fit_label)
+
     def test_srt_difference_histogram_labels_subjects_and_pooled_rater_sd(self):
         srts = pd.DataFrame(
             {
