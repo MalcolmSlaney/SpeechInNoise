@@ -477,6 +477,7 @@ class SummarizeAsrTest(absltest.TestCase):
                 if line.get_label().startswith("Linear fit:")
             ]
             self.assertLen(fit_lines, 1)
+            self.assertEqual(fit_lines[0].get_linestyle(), ":")
             fit_label = fit_lines[0].get_label()
             self.assertIn("y=", fit_label)
             self.assertIn("R²=", fit_label)

@@ -855,7 +855,7 @@ def _add_srt_linear_regression(
         line_y,
         color="#d62728",
         linewidth=1.5,
-        linestyle="-",
+        linestyle=":",
         label=fit_label,
     )
     axis.legend(fontsize=7)
