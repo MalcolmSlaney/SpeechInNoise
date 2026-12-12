@@ -1,4 +1,6 @@
-"""Fit and summarize Speech Reception Thresholds (SRTs) across projects.
+""" OBSOLETE.  Replaced by summarize_asr.py.
+
+Fit and summarize Speech Reception Thresholds (SRTs) across projects.
 
 Ported from the SRT analysis Colab notebook. Reads one or more
 ``residual_raw_data*.pkl`` DataFrames (as produced by
