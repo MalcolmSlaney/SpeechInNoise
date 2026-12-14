@@ -1746,6 +1746,10 @@ def write_discrepancy_html(
     audio_links = display["Subject audio"].map(_recording_link)
     display = display.map(lambda value: html.escape(str(value)) if pd.notna(value) else "")
     display["Subject audio"] = audio_links
+    if "Disagreements" in display.columns:
+        display["Disagreements"] = display["Disagreements"].str.replace(
+            "; ", "<br>", regex=False
+        )
     table_html = (
         display.to_html(index=False, escape=False, border=0, na_rep="")
         if not display.empty

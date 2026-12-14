@@ -232,6 +232,11 @@ class SummarizeAsrTest(absltest.TestCase):
         self.assertIn("dog near", page)
         self.assertIn("ASR fraction correct", page)
         self.assertIn("Professional rater: pro1", page)
+        self.assertIn(
+            "In-booth (0.500) vs ASR (1.000)<br>"
+            "ASR (1.000) vs Professional: pro1 (0.500)",
+            page,
+        )
         self.assertNotIn("Professional rater: student", page)
         self.assertNotIn("<td>101</td>", page)
 
