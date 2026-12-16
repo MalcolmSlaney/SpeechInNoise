@@ -84,7 +84,23 @@ includes the recognized ASR words and links to subject recordings at
 Clicking a recording opens a small player dialog with playback controls and a
 direct link; the original link also works when JavaScript is unavailable.
 Missing or unsupported recording filenames are marked unavailable; server
-availability and access permissions are not checked. Default output filenames use
+availability and access permissions are not checked.
+
+When QuickSIN or WIN data is included, it also writes
+`recognition_{test_name}_quick_subject_snr_comparison.png` and/or
+`recognition_{test_name}_win_subject_snr_comparison.png`: three pairwise
+scatter plots of ASR, in-booth, and professional-rater mean fraction correct.
+Each point represents one subject and SNR, averaged across that subject's
+selected utterances for that test and SNR; colors identify subjects. Missing
+scores are excluded from the relevant pair. The professional score is the
+mean of the available professional-rater fractions per utterance, averaged
+across utterances. Each panel shows the equality line and an ordinary least
+squares regression over its available subject/SNR points, with the fitted
+equation and R². A fit requires at least two points with distinct x values.
+Use `--quick_subject_snr_plot` or `--win_subject_snr_plot` to change output
+paths; `--no_plot` disables these figures along with the other plots.
+
+Default output filenames use
 `recognition_{test_name}_...`; `test_name` comes from `--project`, a sole project
 found in the data, or `all` when multiple projects are included. Explicit output
 relative paths are placed under `--output_dir` (default `.`), while absolute

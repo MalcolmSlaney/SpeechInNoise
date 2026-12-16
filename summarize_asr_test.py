@@ -176,6 +176,68 @@ class SummarizeAsrTest(absltest.TestCase):
             "/tmp/recognition_win.csv",
         )
 
+    def test_quick_subject_snr_plot_uses_group_means_and_consistent_colors(self):
+        dataframe = pd.DataFrame([
+            {"subject_id": 1, "subject_username": "A1", "project": "quick", "snr": 5,
+             "in_booth_id": 1, "in_booth_fraction_correct": 0.0,
+             "professional_fraction_correct": 0.5, "asr_fraction_correct": 0.2},
+            {"subject_id": 1, "subject_username": "A1", "project": "quick", "snr": 5,
+             "in_booth_id": 2, "in_booth_fraction_correct": 1.0,
+             "professional_fraction_correct": 1.0, "asr_fraction_correct": 0.8},
+            {"subject_id": 1, "subject_username": "A1", "project": "quick", "snr": 10,
+             "in_booth_id": 3, "in_booth_fraction_correct": 0.8,
+             "professional_fraction_correct": 0.9, "asr_fraction_correct": 0.7},
+            {"subject_id": 2, "subject_username": "A2", "project": "quick", "snr": 5,
+             "in_booth_id": 4, "in_booth_fraction_correct": 0.6,
+             "professional_fraction_correct": float("nan"), "asr_fraction_correct": 0.4},
+            {"subject_id": 2, "subject_username": "A2", "project": "win", "snr": 5,
+             "in_booth_id": 5, "in_booth_fraction_correct": 0.3,
+             "professional_fraction_correct": 0.3, "asr_fraction_correct": 0.3},
+            {"subject_id": 2, "subject_username": "A2", "project": "quick", "snr": float("nan"),
+             "in_booth_id": 6, "in_booth_fraction_correct": 0.1,
+             "professional_fraction_correct": 0.1, "asr_fraction_correct": 0.1},
+        ])
+        subject_snr, _ = sa.summarize_subject_snr(dataframe)
+        path = os.path.join(self.create_tempdir().full_path, "quick.png")
+        with mock.patch.object(sa.plt, "close") as close:
+            sa.create_subject_snr_comparison_plot(subject_snr, "quick", path)
+        figure = close.call_args.args[0]
+        self.addCleanup(sa.plt.close, figure)
+        self.assertTrue(os.path.getsize(path) > 0)
+        self.assertEqual(tuple(figure.get_size_inches()), (10.0, 3.0))
+        axes = figure.axes
+        self.assertEqual(len(axes), 3)
+        offsets = [axis.collections[0].get_offsets().tolist() for axis in axes]
+        self.assertEqual(offsets, [
+            [[0.5, 0.5], [0.7, 0.8], [0.4, 0.6]],
+            [[0.5, 0.75], [0.8, 0.9]],
+            [[0.5, 0.75], [0.7, 0.9]],
+        ])
+        colors = [axis.collections[0].get_facecolors() for axis in axes]
+        self.assertTrue((colors[0][0] == colors[0][1]).all())
+        self.assertTrue((colors[0][0] == colors[1][0]).all())
+        self.assertTrue((colors[1][0] == colors[2][0]).all())
+        self.assertFalse((colors[0][0] == colors[0][2]).all())
+        self.assertEqual([text.get_text() for text in figure.legends[0].get_texts()], ["A1", "A2"])
+        for axis in axes:
+            fit_lines = [line for line in axis.lines if line.get_label().startswith("Linear fit:")]
+            self.assertLen(fit_lines, 1)
+            self.assertIn("y=", fit_lines[0].get_label())
+            self.assertIn("R²=", fit_lines[0].get_label())
+        first_fit = axes[0].lines[1]
+        self.assertAlmostEqual(first_fit.get_ydata()[0], 0.5285714285714286)
+        self.assertAlmostEqual(first_fit.get_ydata()[1], 0.7642857142857142)
+        self.assertIn("y=0.79x+0.21", first_fit.get_label())
+
+        with mock.patch.object(sa.plt, "close") as win_close:
+            sa.create_subject_snr_comparison_plot(subject_snr, "win", path)
+        win_figure = win_close.call_args.args[0]
+        self.addCleanup(sa.plt.close, win_figure)
+        for axis in win_figure.axes:
+            self.assertEqual(axis.collections[0].get_offsets().tolist(), [[0.3, 0.3]])
+            self.assertLen(axis.lines, 1)
+            self.assertIn("Linear fit unavailable", [text.get_text() for text in axis.texts])
+
     def test_discrepancy_html_lists_differing_sources_and_asr_words(self):
         dataframe = pd.DataFrame(
             [

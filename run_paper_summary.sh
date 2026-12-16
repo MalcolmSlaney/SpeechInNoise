@@ -163,6 +163,7 @@ SQL
     python3 summarize_asr.py \
         --dbfile="$summary_db" \
         --output_dir="$output_dir" \
+        --noninferiority_margin_db=1.0 \
         > "$experiment_dir/summarize_asr.log" 2>&1
 
     model_args+=(--model "$model" "$output_dir/recognition_all_srts.csv")

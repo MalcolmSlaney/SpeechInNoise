@@ -26,6 +26,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 from scipy.optimize import curve_fit
@@ -817,25 +818,81 @@ def _subject_labels(points: pd.DataFrame) -> pd.Series:
     return usernames.where(has_username, subject_ids.astype(str)).astype(str)
 
 
-def _add_srt_linear_regression(
+def create_subject_snr_comparison_plot(
+    subject_snr_df: pd.DataFrame, project: str, output_path: str
+) -> None:
+    """Plot one project's subject/SNR means with subject colors and linear fits."""
+    points = subject_snr_df.loc[
+        (subject_snr_df["project"] == project) & subject_snr_df["snr"].notna()
+    ].copy()
+    if points.empty:
+        raise ValueError(f"No {project} subject/SNR data available for the comparison plot.")
+
+    subject_codes, subjects = pd.factorize(points["subject_id"], sort=True)
+    colors = plt.get_cmap("viridis").resampled(len(subjects))(
+        np.arange(len(subjects))
+    )
+    labels = _subject_labels(points)
+    comparisons = [
+        ("asr_fraction_correct", "in_booth_fraction_correct", "ASR", "Audiologist"),
+        ("in_booth_fraction_correct", "professional_fraction_correct", "Audiologist", "Reraters"),
+        ("asr_fraction_correct", "professional_fraction_correct", "ASR", "Reraters"),
+    ]
+    figure = plt.figure(figsize=(10, 3))
+    axes = figure.subplots(1, 3, sharex=True, sharey=True)
+    for axis, (x_column, y_column, x_label, y_label) in zip(axes, comparisons):
+        valid = np.isfinite(points[x_column]) & np.isfinite(points[y_column])
+        axis.scatter(
+            points.loc[valid, x_column], points.loc[valid, y_column],
+            c=colors[subject_codes[valid.to_numpy()]], s=50, alpha=0.7,
+        )
+        axis.plot([0, 1], [0, 1], "k--", linewidth=0.8)
+        if not _add_linear_regression(axis, points, x_column, y_column):
+            axis.text(
+                0.05, 0.95, "Linear fit unavailable", transform=axis.transAxes,
+                va="top", fontsize=7,
+            )
+        axis.set(
+            xlim=(-0.03, 1.03), ylim=(-0.03, 1.03),
+            title="Fraction correct", xlabel=x_label, ylabel=y_label,
+        )
+        axis.grid(True, linestyle="--", alpha=0.3)
+
+    handles = [
+        Line2D(
+            [0], [0], marker="o", linestyle="", color=colors[code],
+            label=labels.iloc[np.flatnonzero(subject_codes == code)[0]],
+        )
+        for code in range(len(subjects))
+    ]
+    figure.legend(
+        handles=handles, title="Subject", loc="upper center",
+        bbox_to_anchor=(0.5, 0), ncol=min(7, len(handles)), fontsize=7,
+    )
+    figure.tight_layout()
+    figure.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(figure)
+
+
+def _add_linear_regression(
     axis,
-    srts_df: pd.DataFrame,
+    dataframe: pd.DataFrame,
     x_column: str,
     y_column: str,
-) -> None:
-    """Add an OLS linear fit and equation to an SRT comparison panel."""
-    points = srts_df[[x_column, y_column]].dropna()
+) -> bool:
+    """Add an OLS fit and equation, returning whether a fit was possible."""
+    points = dataframe[[x_column, y_column]].dropna()
     points = points.loc[
         np.isfinite(points[x_column].to_numpy(dtype=float))
         & np.isfinite(points[y_column].to_numpy(dtype=float))
     ]
     if len(points) < 2:
-        return
+        return False
 
     x = points[x_column].to_numpy(dtype=float)
     y = points[y_column].to_numpy(dtype=float)
     if np.unique(x).size < 2:
-        return
+        return False
 
     slope, intercept = np.polyfit(x, y, 1)
     fitted = slope * x + intercept
@@ -859,6 +916,7 @@ def _add_srt_linear_regression(
         label=fit_label,
     )
     axis.legend(fontsize=7)
+    return True
 
 
 def create_srt_comparison_plot(
@@ -962,7 +1020,7 @@ def create_srt_comparison_plot(
                     alpha=0.65,
                     label=str(project),
                 )
-        _add_srt_linear_regression(axis, srts_df, x_column, y_column)
+        _add_linear_regression(axis, srts_df, x_column, y_column)
         if limits is not None:
             axis.plot(limits, limits, "k--", linewidth=0.8)
             axis.set_xlim(limits)
@@ -1871,6 +1929,12 @@ def main(argv: List[str]) -> None:
     subject_snr_csv = resolve_output_path(FLAGS.subject_snr_csv, test_name, FLAGS.output_dir)
     srt_csv = resolve_output_path(FLAGS.srt_csv, test_name, FLAGS.output_dir)
     scatter_plot = resolve_output_path(FLAGS.scatter_plot, test_name, FLAGS.output_dir)
+    quick_subject_snr_plot = resolve_output_path(
+        FLAGS.quick_subject_snr_plot, test_name, FLAGS.output_dir
+    )
+    win_subject_snr_plot = resolve_output_path(
+        FLAGS.win_subject_snr_plot, test_name, FLAGS.output_dir
+    )
     srt_scatter_plot = resolve_output_path(FLAGS.srt_scatter_plot, test_name, FLAGS.output_dir)
     srt_histogram_plot = resolve_output_path(FLAGS.srt_histogram_plot, test_name, FLAGS.output_dir)
     agreement_csv = resolve_output_path(FLAGS.agreement_csv, test_name, FLAGS.output_dir)
@@ -1879,7 +1943,8 @@ def main(argv: List[str]) -> None:
     discrepancy_html = resolve_output_path(FLAGS.discrepancy_html, test_name, FLAGS.output_dir)
 
     if not FLAGS.no_plot:
-        for path in (scatter_plot, srt_scatter_plot, srt_histogram_plot):
+        for path in (scatter_plot, quick_subject_snr_plot, win_subject_snr_plot,
+                     srt_scatter_plot, srt_histogram_plot):
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
 
     _write_csv(detail_df, output_csv)
@@ -1910,6 +1975,13 @@ def main(argv: List[str]) -> None:
     if not FLAGS.no_plot and not detail_df.empty:
         create_comparison_plot(detail_df, scatter_plot)
         print(f"Wrote comparison plot to {scatter_plot}")
+    if not FLAGS.no_plot and not subject_snr_df.empty:
+        for project, output_path in (
+            ("quick", quick_subject_snr_plot), ("win", win_subject_snr_plot),
+        ):
+            if ((subject_snr_df["project"] == project) & subject_snr_df["snr"].notna()).any():
+                create_subject_snr_comparison_plot(subject_snr_df, project, output_path)
+                print(f"Wrote {project} subject/SNR comparison plot to {output_path}")
     if not FLAGS.no_plot and not srt_df.empty:
         create_srt_comparison_plot(srt_df, srt_scatter_plot, FLAGS.srt_error_bar_label_db)
         print(f"Wrote SRT comparison plot to {srt_scatter_plot}")
@@ -1940,6 +2012,14 @@ if __name__ == "__main__":
     flags.DEFINE_string("subject_snr_csv", "recognition_{test_name}_by_subject_snr.csv", "Subject/project/SNR summary CSV output.")
     flags.DEFINE_string("srt_csv", "recognition_{test_name}_srts.csv", "Per-subject/project SRT and score-list CSV output.")
     flags.DEFINE_string("scatter_plot", "recognition_{test_name}_comparison.png", "Three-panel comparison plot output.")
+    flags.DEFINE_string(
+        "quick_subject_snr_plot", "recognition_{test_name}_quick_subject_snr_comparison.png",
+        "Three-panel QuickSIN subject/SNR mean score comparison plot output.",
+    )
+    flags.DEFINE_string(
+        "win_subject_snr_plot", "recognition_{test_name}_win_subject_snr_comparison.png",
+        "Three-panel WIN subject/SNR mean score comparison plot output.",
+    )
     flags.DEFINE_string("srt_scatter_plot", "recognition_{test_name}_srt_comparison.png", "Three-panel SRT comparison plot output.")
     flags.DEFINE_float(
         "srt_error_bar_label_db", 5.0,
